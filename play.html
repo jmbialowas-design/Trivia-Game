@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2a1240">
+<title>Trivia Night</title>
+<style>
+:root{--bg:#2a1240;--bg2:#3b1a59;--ink:#fff;--mute:#cdb9e6;--a:#ff5a5f;--b:#3aa0ff;--c:#ffc53d;--d:#2fd39a;--good:#2fd39a;--bad:#ff5a5f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(120% 80% at 50% 0%,var(--bg2),var(--bg));color:var(--ink);font:17px/1.45 ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,sans-serif;
+  padding:max(16px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom));-webkit-tap-highlight-color:transparent}
+main{max-width:520px;margin:0 auto;min-height:100%;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:14px;color:var(--mute)}
+.brand{font-weight:800;color:#fff;letter-spacing:.2px}
+.pill{background:rgba(255,255,255,.12);border-radius:99px;padding:4px 10px;white-space:nowrap}
+h1{font-size:30px;line-height:1.1;margin:8px 0 4px}
+h2{font-size:24px;line-height:1.2;margin:0}
+p{margin:0;color:var(--mute)}
+.card{background:rgba(255,255,255,.08);border-radius:20px;padding:20px}
+.center{flex:1;display:flex;flex-direction:column;justify-content:center;gap:14px;text-align:center}
+input{width:100%;font:inherit;font-size:20px;padding:14px 16px;border-radius:14px;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.2);color:#fff;outline:none}
+input:focus{border-color:var(--c)}
+button{font:inherit;font-weight:700;border:0;border-radius:16px;min-height:56px;padding:12px 18px;cursor:pointer;color:#1b0b2b;background:var(--c)}
+button:disabled{opacity:.5}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.qnum{font-size:14px;color:var(--mute);display:flex;gap:8px;align-items:center}
+.lvl{font-size:12px;text-transform:capitalize;background:rgba(255,255,255,.14);padding:2px 8px;border-radius:99px}
+.question{font-size:clamp(22px,6vw,28px);font-weight:800;line-height:1.2;text-wrap:balance}
+.opts{display:grid;gap:12px}
+.opt{display:flex;align-items:center;gap:12px;text-align:left;font-size:19px;color:#1b0b2b;min-height:68px;border-radius:18px;transition:transform .08s}
+.opt:active{transform:scale(.98)}
+.opt b{flex:none;width:34px;height:34px;border-radius:10px;background:rgba(0,0,0,.18);display:grid;place-items:center;color:#fff}
+.o0{background:var(--a)}.o1{background:var(--b)}.o2{background:var(--c)}.o3{background:var(--d)}.o4{background:#c68bff}.o5{background:#ff9f45}
+.opt:disabled{opacity:1;cursor:default}
+.opt.dim{opacity:.3}
+.opt.pick{outline:4px solid #fff;outline-offset:2px}
+.opt.wrong{opacity:.75;text-decoration:line-through;text-decoration-thickness:2px}
+.opt.right{outline:4px solid #fff;outline-offset:2px;opacity:1}
+.status{font-size:20px;font-weight:700;color:#fff}
+.big{font-size:56px;line-height:1}
+.ok{color:var(--good)}.no{color:var(--bad)}
+.board{list-style:none;margin:0;padding:0;display:grid;gap:6px;text-align:left}
+.board li{display:flex;gap:10px;align-items:center;background:rgba(255,255,255,.07);border-radius:12px;padding:10px 12px}
+.board li.me{background:rgba(255,197,61,.22)}
+.board .r{width:28px;font-weight:800;color:var(--c)}
+.board .n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board .s{font-weight:800;font-variant-numeric:tabular-nums}
+.err{color:#ffb3b5;min-height:1.4em;font-size:15px}
+.link{background:none;color:var(--mute);min-height:44px;font-weight:600;text-decoration:underline}
+.dots span{display:inline-block;width:10px;height:10px;margin:0 4px;border-radius:50%;background:var(--c);animation:b 1.2s infinite}
+.dots span:nth-child(2){animation-delay:.2s}.dots span:nth-child(3){animation-delay:.4s}
+@keyframes b{0%,80%,100%{transform:scale(.5);opacity:.4}40%{transform:scale(1);opacity:1}}
+@media (prefers-reduced-motion:reduce){.dots span{animation:none}.opt{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><span class="brand">Trivia Night</span><span class="pill" id="who"></span></div>
+  <section id="view" class="center"><p>Connecting…</p></section>
+</main>
+<script>
+{
+const $ = s => document.querySelector(s);
+const view = $('#view');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LET = 'ABCDEF';
+let me = null, es = null, state = null, sending = false, lastQ = -2, draft = '';
+try { me = JSON.parse(localStorage.getItem('trivia.player') || 'null'); } catch {}
+
+function save(v) { me = v; try { v ? localStorage.setItem('trivia.player', JSON.stringify(v)) : localStorage.removeItem('trivia.player'); } catch {} }
+
+function showJoin(msg) {
+  $('#who').textContent = '';
+  view.innerHTML = `
+    <div><h1>Join the game</h1><p>Pick a name everyone will see on the scoreboard.</p></div>
+    <form id="jf" class="card" style="display:grid;gap:12px">
+      <input id="nm" maxlength="24" autocomplete="nickname" placeholder="Your name" aria-label="Your name" value="${esc(me?.name || '')}">
+      <button type="submit">Join</button>
+      <div class="err" id="err">${esc(msg || '')}</div>
+    </form>`;
+  $('#jf').addEventListener('submit', async e => {
+    e.preventDefault();
+    const name = $('#nm').value.trim();
+    if (!name) { $('#err').textContent = 'Please enter a name.'; return; }
+    const btn = e.target.querySelector('button'); btn.disabled = true;
+    try {
+      const r = await fetch('/api/join', { method: 'POST', headers: {'content-type':'application/json'}, body: JSON.stringify({ name }) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || 'Could not join');
+      save(j); connect();
+    } catch (err) { $('#err').textContent = err.message; btn.disabled = false; }
+  });
+  setTimeout(() => $('#nm')?.focus(), 50);
+}
+
+function connect() {
+  if (es) es.close();
+  view.innerHTML = '<p>Connecting…</p>';
+  es = new EventSource(`/events?role=player&pid=${encodeURIComponent(me.pid)}&token=${encodeURIComponent(me.token)}`);
+  es.onmessage = e => { state = JSON.parse(e.data); render(); };
+  es.addEventListener('gone', () => { es.close(); es = null; const name = me?.name; save(null); me = { name }; showJoin('The game was restarted — please join again.'); });
+  es.onerror = () => { if (!state) view.innerHTML = '<p>Trying to reach the game…</p>'; };
+}
+
+async function answer(choice) {
+  if (sending) return; sending = true;
+  try {
+    const r = await fetch('/api/answer', { method: 'POST', headers: {'content-type':'application/json'},
+      body: JSON.stringify({ pid: me.pid, token: me.token, qi: state.qi, choice }) });
+    const j = await r.json();
+    if (!r.ok) { const el = $('#err'); if (el) el.textContent = j.error || 'Could not submit'; }
+    else draft = '';
+  } catch { const el = $('#err'); if (el) el.textContent = 'Network hiccup — try again.'; }
+  sending = false;
+}
+
+function board(lb) {
+  if (!lb || !lb.length) return '';
+  return `<ol class="board">${lb.map(r => `<li class="${r.me ? 'me' : ''}"><span class="r">${r.rank}</span><span class="n">${esc(r.name)}${r.me ? ' (you)' : ''}</span><span class="s">${r.score}</span></li>`).join('')}</ol>`;
+}
+const secs = ms => (ms / 1000).toFixed(1) + 's';
+const ord = n => n + (['th','st','nd','rd'][(n % 100 - 20) % 10] || ['th','st','nd','rd'][n % 100] || 'th');
+
+let lastSig = '';
+function render() {
+  const s = state; if (!s) return;
+  // While a question is open, other players answering only changes the counter: don't rebuild (keeps typing intact).
+  const sig = JSON.stringify({ ...s, answeredCount: 0, playerCount: 0 });
+  if (s.status === 'question' && sig === lastSig && $('#cnt')) { $('#cnt').textContent = `${s.answeredCount || 0} of ${s.playerCount} answered`; return; }
+  lastSig = sig;
+  view.style.justifyContent = '';
+  $('#who').textContent = s.me.name + (s.me.score != null ? ` · ${s.me.score} pts` : '');
+  if (s.qi !== lastQ && s.status === 'question') { lastQ = s.qi; draft = ''; try { navigator.vibrate && navigator.vibrate(60); } catch {} }
+
+  if (s.status === 'lobby') {
+    view.innerHTML = `<div class="big">🎉</div><h1>You're in, ${esc(s.me.name)}!</h1>
+      <p>${s.playerCount} player${s.playerCount === 1 ? '' : 's'} joined. Waiting for the host to start…</p>
+      <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
+      <button class="link" id="chg">Not you? Change name</button>`;
+    $('#chg').onclick = () => { es && es.close(); es = null; const name = me.name; save(null); me = { name }; showJoin(); };
+    return;
+  }
+  if (s.status === 'done') {
+    const r = s.me.rank;
+    view.innerHTML = `<div class="big">${r === 1 ? '🏆' : r && r <= 3 ? '🥇🥈🥉'.slice((r - 1) * 2, r * 2) : '🎊'}</div>
+      <h1>${r ? `You finished ${ord(r)}` : 'Game over'}</h1><p>${s.me.score} point${s.me.score === 1 ? '' : 's'} · thanks for playing!</p>
+      <div class="card">${board(s.leaderboard)}</div>`;
+    return;
+  }
+  const q = s.question; if (!q) { view.innerHTML = '<p>Get ready…</p>'; return; }
+  const head = `<div style="text-align:left;display:grid;gap:8px">
+      <div class="qnum">Question ${s.qi + 1} of ${s.total}${q.level ? `<span class="lvl">${esc(q.level)}</span>` : ''}</div>
+      <div class="question">${esc(q.q)}</div></div>`;
+  const rev = s.status === 'reveal' ? s.reveal : null;
+  const mine = s.mine;
+  let body = '';
+  if (q.type === 'mc') {
+    const canPick = !rev && !mine && !s.locked;
+    body = `<div class="opts">${q.options.map((o, i) => {
+      let cls = `opt o${i}`;
+      if (rev) cls += i === rev.answer ? ' right' : mine && mine.choice === i ? ' wrong' : ' dim';
+      else if (mine) cls += mine.choice === i ? ' pick' : ' dim';
+      else if (s.locked) cls += ' dim';
+      return `<button class="${cls}" data-i="${i}" ${canPick ? '' : 'disabled'}><b>${LET[i]}</b><span>${esc(o)}</span></button>`;
+    }).join('')}</div>`;
+  } else if (!mine && !rev && !s.locked) {
+    body = `<form id="tf" class="card" style="display:grid;gap:12px"><input id="ta" maxlength="100" autocomplete="off" placeholder="Type your answer" aria-label="Your answer" value="${esc(draft)}"><button type="submit">Submit answer</button></form>`;
+  } else if (mine) {
+    body = `<div class="card" style="text-align:left"><p>Your answer</p><div class="status">${esc(mine.choice)}</div></div>`;
+  }
+  let foot = '';
+  if (rev) {
+    foot = mine
+      ? `<div class="status ${rev.correct ? 'ok' : 'no'}">${rev.correct ? '✓ Correct!' : '✗ Not this time'}</div>`
+      : `<div class="status no">No answer submitted</div>`;
+    foot += `<p>Answer: <strong style="color:#fff">${esc(rev.text)}</strong>${s.me.rank ? ` · You're ${ord(s.me.rank)} with ${s.me.score}` : ''}</p>`;
+    if (s.leaderboard) foot += `<div class="card">${board(s.leaderboard.slice(0, 5))}</div>`;
+  } else if (mine) {
+    foot = `<div class="status">Locked in — you were ${ord(mine.order)} to answer (${secs(mine.ms)})</div><p>Waiting for the host to reveal…</p>`;
+  } else if (s.locked) {
+    foot = `<div class="status no">Answers are closed</div>`;
+  } else {
+    foot = `<p id="cnt">${s.answeredCount || 0} of ${s.playerCount} answered</p>`;
+  }
+  view.innerHTML = head + body + `<div class="err" id="err"></div>` + `<div style="display:grid;gap:10px;text-align:center">${foot}</div>`;
+  view.style.justifyContent = 'flex-start';
+  view.querySelectorAll('.opt[data-i]').forEach(b => b.addEventListener('click', () => {
+    view.querySelectorAll('.opt').forEach(x => { x.disabled = true; x.classList.toggle('dim', x !== b); x.classList.toggle('pick', x === b); });
+    answer(Number(b.dataset.i));
+  }));
+  const tf = $('#tf');
+  if (tf) {
+    const ta = $('#ta'); ta.addEventListener('input', () => { draft = ta.value; });
+    tf.addEventListener('submit', e => { e.preventDefault(); const v = ta.value.trim(); if (!v) { $('#err').textContent = 'Type an answer first.'; return; } answer(v); });
+    if (document.activeElement === document.body) setTimeout(() => ta.focus(), 30);
+  }
+}
+
+if (me && me.pid) connect(); else showJoin();
+// keep free hosting from sleeping while this page is open
+setInterval(() => { fetch('/ping').catch(() => {}); }, 4 * 60 * 1000);
+}
+</script>
+</body>
+</html>
